@@ -1,0 +1,37 @@
+services:
+  gateway:
+    build: .
+    container_name: private-llm-gateway
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./config.example.yaml:/app/config.yaml:ro
+      - gateway_data:/app/data
+    environment:
+      - PLG_ADMIN_KEY=${PLG_ADMIN_KEY:-change-me-in-production}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
+      - AZURE_OPENAI_API_KEY=${AZURE_OPENAI_API_KEY:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+    depends_on:
+      - ollama
+    networks:
+      - vpc_internal
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: plg-ollama-sidecar
+    volumes:
+      - ollama_models:/root/.ollama
+    networks:
+      - vpc_internal
+    restart: unless-stopped
+
+volumes:
+  gateway_data:
+  ollama_models:
+
+networks:
+  vpc_internal:
+    driver: bridge

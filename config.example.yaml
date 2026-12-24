@@ -1,0 +1,101 @@
+# private-llm-gateway configuration
+# Zero data retention by default: prompts and completions are NOT stored.
+
+server:
+  host: "0.0.0.0"
+  port: 8080
+  admin_key_env: "PLG_ADMIN_KEY"   # Optional admin key for /v1/approvals & key management
+
+storage:
+  sqlite_path: "./data/gateway.db"
+  audit_jsonl_path: "./data/audit.jsonl"
+
+audit:
+  enabled: true
+  store_bodies: false              # Zero data retention default: only SHA-256 hashes are stored
+
+pii:
+  enabled: true
+  reversible: true                 # Restore redacted PII in responses (in-memory only, never persisted)
+  entities:
+    - PAN
+    - AADHAAR
+    - GSTIN
+    - PHONE
+    - EMAIL
+    - IFSC
+    - ACCOUNT
+
+upstreams:
+  local-llama:
+    provider: ollama
+    base_url: "http://ollama:11434/v1"
+    model: "llama3.1:8b"
+    cost_per_1k_prompt_usd: 0.0
+    cost_per_1k_completion_usd: 0.0
+
+  vllm-qwen:
+    provider: vllm
+    base_url: "http://vllm:8000/v1"
+    model: "Qwen/Qwen2.5-32B-Instruct"
+    api_key_env: "VLLM_API_KEY"
+    cost_per_1k_prompt_usd: 0.0
+    cost_per_1k_completion_usd: 0.0
+
+  bedrock-claude:
+    provider: bedrock
+    region: "ap-south-1"
+    model: "anthropic.claude-3-5-sonnet-20241022-v2:0"
+    aws_access_key_env: "AWS_ACCESS_KEY_ID"
+    aws_secret_key_env: "AWS_SECRET_ACCESS_KEY"
+    cost_per_1k_prompt_usd: 0.003
+    cost_per_1k_completion_usd: 0.015
+
+  azure-gpt4o:
+    provider: azure_openai
+    base_url: "https://my-resource.openai.azure.com"
+    deployment: "gpt-4o"
+    api_version: "2024-08-01-preview"
+    api_key_env: "AZURE_OPENAI_API_KEY"
+    cost_per_1k_prompt_usd: 0.0025
+    cost_per_1k_completion_usd: 0.01
+
+  openrouter-free:
+    provider: openai_compatible
+    base_url: "https://openrouter.ai/api/v1"
+    model: "meta-llama/llama-3.3-70b-instruct:free"
+    api_key_env: "OPENROUTER_API_KEY"
+    cost_per_1k_prompt_usd: 0.0
+    cost_per_1k_completion_usd: 0.0
+
+  local-embed:
+    provider: ollama
+    base_url: "http://ollama:11434/v1"
+    model: "nomic-embed-text"
+    cost_per_1k_prompt_usd: 0.0
+    cost_per_1k_completion_usd: 0.0
+
+policy:
+  default_max_tokens_per_day: 500000
+  default_max_budget_usd_per_day: 25.0
+  group_rules:
+    - group: "analysts"
+      blocked_models:
+        - "azure-gpt4o"
+    - group: "restricted"
+      allowed_models:
+        - "local-llama"
+        - "local-embed"
+  approval_rules:
+    - pattern: "send_*"
+      reason: "External outbound communication requires human approval"
+    - pattern: "wire_*"
+      reason: "Financial transfers require human approval"
+    - pattern: "post_*"
+      reason: "External posting requires human approval"
+  webhook_url: ""                  # Optional webhook URL for approval notifications
+  webhook_secret_env: "PLG_WEBHOOK_SECRET"
+
+# Bootstrap API keys (optional; prefer `plg keys create` to store hashed keys in SQLite).
+# Keys here may be pre-hashed (sha256$<salt>$<hex>) or loaded from env via key_env.
+api_keys: []
